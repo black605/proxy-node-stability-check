@@ -24,6 +24,7 @@ NODE_NAME=""
 NODE_REGION=""
 OUTPUT_DIR=""
 NO_IMAGE=0
+NO_HTML=0
 THRESHOLDS='{"latency_good_ms":500,"latency_bad_ms":800,"jitter_watch_ms":80,"jitter_bad_ms":150,"avail_watch_pct":95,"loss_watch_pct":5,"burst_fail_min":2,"consec_fail_unavailable":3}'
 IP_API="https://api.ipify.org"
 SPEED_URL="https://speed.cloudflare.com/__down?bytes=5000000"
@@ -44,8 +45,9 @@ usage() {
   --node-name <名称>    节点名称（用于报告展示，默认自动用出口 IP）
   --node-region <地区>  节点地区（如 Singapore）
   --thresholds <JSON>   覆盖默认阈值，字段见 SKILL.md
-  --output <目录>       输出目录（默认临时目录；报告含出口IP，请勿提交到公开仓库），生成 proxy_report.json + proxy_report.png
+  --output <目录>       输出目录（默认临时目录；报告含出口IP，请勿提交到公开仓库），生成 proxy_report.json + proxy_report.html + proxy_report.png
   --no-image            跳过图片生成
+  --no-html             跳过 HTML 报告生成
   -h|--help             帮助
 
 示例:
@@ -70,6 +72,7 @@ while [ $# -gt 0 ]; do
     --thresholds)   THRESHOLDS="$2";    shift 2 ;;
     --output)       OUTPUT_DIR="$2";    shift 2 ;;
     --no-image)     NO_IMAGE=1;         shift ;;
+    --no-html)      NO_HTML=1;          shift ;;
     -h|--help)      usage; exit 0 ;;
     *) echo "未知参数: $1"; usage; exit 2 ;;
   esac
@@ -151,7 +154,13 @@ if [ ! -s "$OUTPUT_DIR/proxy_report.json" ]; then
   exit 1
 fi
 
-# ---- 4. 生成问题检查图片 ----
+# ---- 4. 生成 HTML 报告 ----
+if [ "$NO_HTML" = "0" ]; then
+  python3 "$SKILL_DIR/report_html.py" "$OUTPUT_DIR/proxy_report.json" "$OUTPUT_DIR/proxy_report.html" \
+    && echo "✓ HTML 报告: $OUTPUT_DIR/proxy_report.html"
+fi
+
+# ---- 5. 生成问题检查图片 ----
 if [ "$NO_IMAGE" = "0" ]; then
   python3 "$SKILL_DIR/report_image.py" "$OUTPUT_DIR/proxy_report.json" "$OUTPUT_DIR/proxy_report.png" 2>/dev/null \
     && echo "✓ 问题检查图片: $OUTPUT_DIR/proxy_report.png" \
@@ -159,7 +168,7 @@ if [ "$NO_IMAGE" = "0" ]; then
          && echo "✓ 问题检查图片(SVG): $OUTPUT_DIR/proxy_report.svg（Pillow 缺失，已降级 SVG）"; }
 fi
 
-# ---- 5. 控制台摘要（markdown 表格）----
+# ---- 6. 控制台摘要（markdown 表格）----
 python3 - "$OUTPUT_DIR/proxy_report.json" << 'PYEOF'
 import sys, json
 

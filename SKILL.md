@@ -38,7 +38,8 @@ scripts/check.sh --thresholds '{"latency_good_ms":400,"latency_bad_ms":700,"avai
 | 文件 | 说明 |
 |---|---|
 | `proxy_report.json` | 结构化报告（机器可读，供 agent 直接消费，schema 见下） |
-| `proxy_report.png` | 问题检查图片（无 Pillow 时自动降级为 `.svg`） |
+| `proxy_report.html` | **HTML 报告页（人读主展示形式，单文件内嵌 CSS，浏览器直接打开）** |
+| `proxy_report.png` | 问题检查图片（`--no-image` 跳过；无 Pillow 时自动降级为 `.svg`） |
 
 依赖：`curl` + `python3`（系统自带）。检测为只读网络探测，不修改任何配置。
 
@@ -186,7 +187,19 @@ scripts/check.sh --thresholds '{"latency_good_ms":400,"latency_bad_ms":700,"avai
 ```
 
 - 其他 agent 消费方式：读取 `proxy_report.json`，直接使用 `overall.grade.level`（stable/watch/unstable/unavailable）、`targets[*]`（逐目标指标与等级）、`overall.anomalies`、`overall.notes`、`overall.suggestions`。
-- 复用已有 JSON 重新出图：`python3 scripts/report_image.py proxy_report.json out.png`。
+- 复用已有 JSON 重新出图：`python3 scripts/report_image.py proxy_report.json out.png`；重新出 HTML：`python3 scripts/report_html.py proxy_report.json out.html`。
+
+## HTML 报告（主展示形式）
+
+`report_html.py` 生成单文件 HTML（内嵌 CSS，无外部依赖，双击即可用浏览器打开），包含：
+
+1. 标题栏：检查时间、节点、出口 IP、**风险等级徽章**（颜色随等级：绿/黄/橙/红）
+2. 综合评分条：0–100 大号评分 + 彩色进度条 + 检测窗口概况
+3. **指标表格（核心）**：每行一个检测目标，列 = 检测目标 | 状态（彩色徽章）| 平均延迟 | 抖动 | 可达率 | 丢包 | 断连 | 最长连败
+4. 异常项卡片：逐条列出（前缀目标名）；无异常显示"未发现异常项"
+5. 备注卡片：防护拦截（403）等非故障提示（蓝色圆点）
+6. 证据摘要 + 改进建议：左右双栏
+7. 页脚：skill 版本与生成时间
 
 ## 问题检查图片
 

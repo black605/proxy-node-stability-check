@@ -22,16 +22,17 @@ proxy-node-stability-check/
 ├── SKILL.md                       # 技能规格文档（含完整阈值、评分公式、JSON Schema、排查表）
 ├── README.md                      # 本文件
 ├── scripts/
-│   ├── check.sh                   # 入口：参数解析 → 采样 → 调用评分与图片生成
+│   ├── check.sh                   # 入口：参数解析 → 采样 → 调用评分与报告生成
 │   ├── evaluate.py                # 聚合与评分：TSV/IP → 结构化 proxy_report.json
-│   └── report_image.py            # 报告渲染：JSON → 1200×900 PNG（无 Pillow 时降级 SVG）
+│   ├── report_html.py             # HTML 报告：JSON → 单文件网页（主展示形式）
+│   └── report_image.py            # 图片报告：JSON → 1200×900 PNG（无 Pillow 时降级 SVG）
 ├── references/
 │   └── report_template.md         # 人读文本报告模板（复制填充即可）
 └── assets/
     └── demo_report.png            # 实测示例「问题检查图片」
 ```
 
-调用链：`check.sh` → 采样循环写 `samples.tsv`（`curl -w` 记录 http_code / time_total / time_connect，每 5 次采样记录出口 IP）→ `evaluate.py` 计算指标并分级 → `report_image.py` 渲染图片。
+调用链：`check.sh` → 逐目标采样循环写 `samples.tsv`（`curl -w` 记录 http_code / time_total / time_connect，首目标采样期间每 5 次记录出口 IP）→ `evaluate.py` 计算指标并分级 → `report_html.py` 生成 HTML → `report_image.py` 渲染图片。
 
 ## 快速开始 / Quick Start
 
@@ -48,6 +49,7 @@ cd scripts
 
 # 输出：
 #   /tmp/proxy_check/proxy_report.json   # 机器可读结构化报告
+#   /tmp/proxy_check/proxy_report.html   # HTML 报告页（主展示形式，浏览器打开）
 #   /tmp/proxy_check/proxy_report.png    # 问题检查图片（表格版）
 ```
 
@@ -74,6 +76,7 @@ cp -R proxy-node-stability-check ~/.workbuddy/skills/
 | `--thresholds` | 逗号分隔覆盖阈值（见下） | 内置默认 |
 | `--output` | 输出目录 | 临时目录 |
 | `--no-image` | 不生成图片 | 关闭 |
+| `--no-html` | 不生成 HTML 报告 | 关闭 |
 
 阈值覆盖示例：`--thresholds latency_good_ms=400,jitter_bad_ms=200`
 
@@ -142,10 +145,11 @@ cp -R proxy-node-stability-check ~/.workbuddy/skills/
 
 ## 输出产物 / Outputs
 
-1. **`proxy_report.json`** — 机器可读，含 `meta`（节点信息、出口 IP）、`window`（采样参数）、`thresholds`、`targets[]`（每目标 8 项指标、独立评分与等级、异常项、备注、样本明细）、`overall`（综合评分等级、汇总异常、防护拦截备注、改进建议、全局证据）。完整 Schema 见 `SKILL.md`。
-2. **`proxy_report.png`** — 1200×900「问题检查图片」，**以表格为核心**：标题栏（风险等级徽章）→ 综合评分条 → **多目标指标表格**（每行一个目标：状态圆点/延迟/抖动/可达率/丢包/断连/最长连败）→ 异常项与备注 → 证据摘要与改进建议。自动查找系统中文字体（PingFang / STHeiti / Hiragino / Noto Sans CJK），无 Pillow 时自动降级生成 SVG。
-3. **控制台输出** — 检测完成后直接打印 markdown 表格（同指标明细）与综合结论。
-4. **人读文本报告** — 按 `references/report_template.md` 填充。
+1. **`proxy_report.html`** — **人读主展示形式**：单文件 HTML 报告页（内嵌 CSS、零外部依赖，双击浏览器直接打开）。标题栏（风险等级徽章）→ 综合评分条（大号评分 + 进度条）→ **多目标指标表格**（每行一个目标：状态徽章/延迟/抖动/可达率/丢包/断连/最长连败）→ 异常项卡片 → 备注卡片（403 防护拦截提示）→ 证据摘要与改进建议双栏。
+2. **`proxy_report.json`** — 机器可读，含 `meta`（节点信息、出口 IP）、`window`（采样参数）、`thresholds`、`targets[]`（每目标 8 项指标、独立评分与等级、异常项、备注、样本明细）、`overall`（综合评分等级、汇总异常、防护拦截备注、改进建议、全局证据）。完整 Schema 见 `SKILL.md`。
+3. **`proxy_report.png`** — 1200×900「问题检查图片」（`--no-image` 跳过），表格布局与 HTML 一致，适合截图分享；无 Pillow 时自动降级为 `.svg`。
+4. **控制台输出** — 检测完成后直接打印 markdown 表格与综合结论。
+5. **人读文本报告** — 按 `references/report_template.md` 填充。
 
 ## 示例 / Demo
 
