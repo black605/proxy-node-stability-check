@@ -8,37 +8,33 @@
 
 - **评估时间**：`{meta.checked_at}`
 - **节点**：`{meta.node.name}`（地区 `{meta.node.region}`，出口 IP `{meta.node.exit_ips}`）
-- **探测目标**：`{meta.target}`
-- **检测窗口**：`{window.samples}` 次采样 × 间隔 `{window.interval_s}`s
-- **风险等级**：`{grade.label}`（`{grade.level}`）　**评分**：`{grade.score}/100`
+- **检测窗口**：`{overall.evidence.targets}` 个目标 × 每目标 `{overall.evidence.samples_per_target}` 次采样（间隔 `{window.interval_s}`s）
+- **综合风险等级**：`{overall.grade.label}`（`{overall.grade.level}`）　**综合评分**：`{overall.grade.score}/100`
 
-## 二、指标明细
+## 二、指标明细表（多目标表格）
 
-| 指标 | 实测值 | 阈值参考 | 状态 |
-|---|---|---|---|
-| 平均延迟 | `{metrics.latency.avg_ms}` ms | 优 < `{thresholds.latency_good_ms}` / 差 > `{thresholds.latency_bad_ms}` | 优/关注/差 |
-| 延迟范围 | min `{min_ms}` / max `{max_ms}` / P90 `{p90_ms}` ms | — | — |
-| 抖动 | `{metrics.jitter_ms}` ms | 优 < `{thresholds.jitter_watch_ms}` / 差 > `{thresholds.jitter_bad_ms}` | 优/关注/差 |
-| 可用率 | `{metrics.availability_pct}` % | 关注线 `{thresholds.avail_watch_pct}`% | 优/关注/差 |
-| 丢包率 | `{metrics.loss_pct}` % | 关注线 `{thresholds.loss_watch_pct}`% | 优/关注/差 |
-| 断连突刺 | `{metrics.disconnect_bursts}` 次 | 连续 ≥ `{thresholds.burst_fail_min}` 次失败计 1 次 | 优/关注/差 |
-| 最长连续失败 | `{metrics.max_consecutive_fail}` 次 | 不可用线 `{thresholds.consec_fail_unavailable}` | — |
-| 出口 IP 变化 | `{metrics.ip_changes}` 次 | 0 次为优 | 优/关注/差 |
-| 吞吐 | `{metrics.throughput_mbps}` Mbps（未测则填"未测试"） | 5 Mbps 以下偏弱 | — |
+| 检测目标 | 状态 | 平均延迟 | 抖动 | 可达率 | 丢包 | 断连 | 最长连败 | 评分 |
+|---|---|---|---|---|---|---|---|---|
+| `{targets[0].name}` | `{targets[0].grade.label}` | `{targets[0].metrics.latency.avg_ms}` ms | `{targets[0].metrics.jitter_ms}` ms | `{targets[0].metrics.availability_pct}`% | `{targets[0].metrics.loss_pct}`% | `{targets[0].metrics.disconnect_bursts}` | `{targets[0].metrics.max_consecutive_fail}` | `{targets[0].grade.score}` |
+| … | … | … | … | … | … | … | … | … |
+
+> 说明：可达率 = 获得 HTTP 响应（任意状态码）的样本占比，只有连接失败/超时（000）计入丢包。目标返回 403 等防护拦截码时链路仍视为可达，备注在 `targets[*].notes`。
 
 ## 三、异常项
 
-- 逐条列出 `anomalies`（`指标：详情`）；为空则写"未发现异常项"。
+- 逐条列出 `overall.anomalies`（`目标 · 指标：详情`）；为空则写"未发现异常项"。
+- 逐条列出 `overall.notes`（防护拦截等非故障提示）。
 
 ## 四、证据摘要
 
-- 样本：`{evidence.samples_total}` 次，成功 `{evidence.samples_ok}`，失败 `{evidence.samples_failed}`，慢样本(>1s) `{evidence.slow_samples}`
-- 失败状态码：`{evidence.failed_codes}`（为空不写）
-- 出口 IP 序列：`{evidence.exit_ips}`
+- 检测目标数：`{overall.evidence.targets}`，每目标采样 `{overall.evidence.samples_per_target}` 次
+- 各目标样本明细见 `targets[*].evidence`（总数 / 成功 / 失败 / 慢样本 / 非2xx3xx码）
+- 出口 IP 序列：`{overall.evidence.exit_ips}`，变化次数 `{overall.evidence.ip_changes}`
+- 吞吐：`{overall.evidence.speed_mbps}` Mbps（未测则写"未测试"）
 
 ## 五、改进建议
 
-按优先级列出 `suggestions`（top 3）：
+按优先级列出 `overall.suggestions`（top 3）：
 
 1. …
 2. …
