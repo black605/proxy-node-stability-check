@@ -20,7 +20,7 @@ CHECK_IP=1
 SPEED_TEST=0
 NODE_NAME=""
 NODE_REGION=""
-OUTPUT_DIR="."
+OUTPUT_DIR=""
 NO_IMAGE=0
 THRESHOLDS='{"latency_good_ms":500,"latency_bad_ms":800,"jitter_watch_ms":80,"jitter_bad_ms":150,"avail_watch_pct":95,"loss_watch_pct":5,"burst_fail_min":2,"consec_fail_unavailable":3}'
 IP_API="https://api.ipify.org"
@@ -39,7 +39,7 @@ usage() {
   --node-name <名称>    节点名称（用于报告展示，默认自动用出口 IP）
   --node-region <地区>  节点地区（如 Singapore）
   --thresholds <JSON>   覆盖默认阈值，字段见 SKILL.md
-  --output <目录>       输出目录（默认当前目录），生成 proxy_report.json + proxy_report.png
+  --output <目录>       输出目录（默认临时目录；报告含出口IP，请勿提交到公开仓库），生成 proxy_report.json + proxy_report.png
   --no-image            跳过图片生成
   -h|--help             帮助
 
@@ -69,6 +69,10 @@ while [ $# -gt 0 ]; do
 done
 
 SKILL_DIR=$(cd "$(dirname "$0")" && pwd)
+if [ -z "$OUTPUT_DIR" ]; then
+  OUTPUT_DIR=$(mktemp -d)
+  echo "输出目录(临时): $OUTPUT_DIR"
+fi
 mkdir -p "$OUTPUT_DIR"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

@@ -39,6 +39,8 @@ scripts/check.sh --thresholds '{"latency_good_ms":400,"latency_bad_ms":700,"avai
 
 依赖：`curl` + `python3`（系统自带）。检测为只读网络探测，不修改任何配置。
 
+**隐私提示**：运行会向外请求 `google.com/generate_204`（探测）、`api.ipify.org`（出口 IP，可用 `--no-ip` 跳过）、`speed.cloudflare.com`（仅 `--speed`）。报告含**出口 IP 与时间戳**，默认输出到系统临时目录；勿将报告提交到公开仓库。
+
 ## 输入参数
 
 | 参数 | 类型 | 默认 | 说明 |

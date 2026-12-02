@@ -118,6 +118,20 @@ cp -R proxy-node-stability-check ~/.workbuddy/skills/
 | 出口 IP 频繁变化 | 负载均衡集群节点 | 账号类操作需固定出口，换静态 IP 节点 |
 | 全部请求失败 | 本地代理未开启 / 端口错误 | 检查 TUN 模式或系统代理设置 |
 
+## 隐私与数据外传 / Privacy
+
+**不上传任何本地数据**：脚本只做网络探测，不读取本地文件、不收集 cookies、不携带任何凭据。
+
+运行时的网络出口（均为检测所必需，可用选项减少）：
+
+| 端点 | 用途 | 可选 |
+|---|---|---|
+| `www.google.com/generate_204` | 延迟/可用性探测（可 `--target` 换成任意目标） | 必选 |
+| `api.ipify.org` | 查询当前出口 IP | `--no-ip` 跳过 |
+| `speed.cloudflare.com` | 5MB 测速 | 仅 `--speed` 时 |
+
+**注意**：`proxy_report.json` / `proxy_report.png` 中包含**出口 IP 与检测时间戳**，属轻度敏感信息——请勿提交到公开仓库或随意分享。默认输出到系统临时目录（`--output` 可指定）；本仓库内 `assets/demo_report.png` 为脱敏示例（IP 已替换为占位符）。
+
 ## 输出产物 / Outputs
 
 1. **`proxy_report.json`** — 机器可读，含 `meta`（节点信息、出口 IP）、`window`（采样参数）、`thresholds`、`metrics`（8 项指标）、`grade`（分数与等级）、`anomalies`（异常项数组）、`evidence`（证据摘要：成功/失败/慢样本数、失败状态码、IP 变化、窗口时长）、`suggestions`（改进建议）。完整 Schema 见 `SKILL.md`。
@@ -128,7 +142,7 @@ cp -R proxy-node-stability-check ~/.workbuddy/skills/
 
 ![demo report](assets/demo_report.png)
 
-上图为真实运行示例：AWS 新加坡出口 `13.229.148.204`，20 次采样，平均延迟 395ms、抖动 40ms、可用率 100%、丢包 0%、断连 0 次、吞吐 20.0 Mbps → **稳定 · 100/100**。
+上图为实测数据脱敏后的示例（出口 IP 已替换为占位符 `1.2.3.4`）：20 次采样，平均延迟 395ms、抖动 40ms、可用率 100%、丢包 0%、断连 0 次、吞吐 20.0 Mbps → **稳定 · 100/100**。
 
 ## License
 
