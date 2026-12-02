@@ -1,0 +1,155 @@
+#!/bin/bash
+# ============================================================================
+# 代理节点稳定性评估 skill — 检测入口脚本
+#
+# 职责: 采样(延迟/失败/出口IP/可选吞吐) -> 调用 evaluate.py 聚合评分
+#       -> 输出结构化 JSON 报告 -> 调用 report_image.py 生成"问题检查图片"
+#
+# 完整参数说明、指标定义、判定标准见同目录 SKILL.md
+# 依赖: curl + python3（均为系统自带）; 图片生成需 Pillow，缺失时自动降级 SVG
+# 只读网络探测，不修改任何系统配置，可放心反复运行
+# ============================================================================
+set -u
+
+# ---- 默认参数（与 SKILL.md 保持一致）----
+TARGET="https://www.google.com/generate_204"
+SAMPLES=20
+INTERVAL=1.0
+TIMEOUT=10
+CHECK_IP=1
+SPEED_TEST=0
+NODE_NAME=""
+NODE_REGION=""
+OUTPUT_DIR="."
+NO_IMAGE=0
+THRESHOLDS='{"latency_good_ms":500,"latency_bad_ms":800,"jitter_watch_ms":80,"jitter_bad_ms":150,"avail_watch_pct":95,"loss_watch_pct":5,"burst_fail_min":2,"consec_fail_unavailable":3}'
+IP_API="https://api.ipify.org"
+SPEED_URL="https://speed.cloudflare.com/__down?bytes=5000000"
+
+usage() {
+  cat << 'EOF'
+用法: check.sh [选项]
+
+  --target <URL>        探测目标 URL（默认 https://www.google.com/generate_204）
+  --samples <N>         采样次数（默认 20，建议 10-60）
+  --interval <秒>       采样间隔（默认 1.0）
+  --timeout <秒>        单次请求超时（默认 10）
+  --no-ip               跳过出口 IP 检查
+  --speed               附加吞吐测速（下载 5MB，约 +3s）
+  --node-name <名称>    节点名称（用于报告展示，默认自动用出口 IP）
+  --node-region <地区>  节点地区（如 Singapore）
+  --thresholds <JSON>   覆盖默认阈值，字段见 SKILL.md
+  --output <目录>       输出目录（默认当前目录），生成 proxy_report.json + proxy_report.png
+  --no-image            跳过图片生成
+  -h|--help             帮助
+
+示例:
+  check.sh
+  check.sh --samples 30 --interval 1 --node-name "SG-01" --output /tmp/proxy_check
+  check.sh --samples 60 --interval 0.5 --speed --thresholds '{"latency_good_ms":400,"latency_bad_ms":700}'
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --target)       TARGET="$2";       shift 2 ;;
+    --samples)      SAMPLES="$2";      shift 2 ;;
+    --interval)     INTERVAL="$2";     shift 2 ;;
+    --timeout)      TIMEOUT="$2";      shift 2 ;;
+    --no-ip)        CHECK_IP=0;        shift ;;
+    --speed)        SPEED_TEST=1;      shift ;;
+    --node-name)    NODE_NAME="$2";    shift 2 ;;
+    --node-region)  NODE_REGION="$2";  shift 2 ;;
+    --thresholds)   THRESHOLDS="$2";   shift 2 ;;
+    --output)       OUTPUT_DIR="$2";   shift 2 ;;
+    --no-image)     NO_IMAGE=1;        shift ;;
+    -h|--help)      usage; exit 0 ;;
+    *) echo "未知参数: $1"; usage; exit 2 ;;
+  esac
+done
+
+SKILL_DIR=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$OUTPUT_DIR"
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+echo "== 代理节点稳定性检测 =="
+echo "目标: $TARGET | 样本: ${SAMPLES} 次 | 间隔: ${INTERVAL}s | 超时: ${TIMEOUT}s"
+
+# ---- 1. 采样 ----
+for i in $(seq 1 "$SAMPLES"); do
+  RES=$(curl -s -o /dev/null -w "%{http_code} %{time_total} %{time_connect}" --max-time "$TIMEOUT" "$TARGET" 2>/dev/null)
+  [ -z "$RES" ] && RES="000 timeout 0"
+  echo "$RES" >> "$WORK/samples.tsv"
+  # 每 5 次采样记录一次出口 IP
+  if [ "$CHECK_IP" = "1" ] && [ $((i % 5)) -eq 0 ]; then
+    IP=$(curl -s --max-time 10 "$IP_API" 2>/dev/null)
+    [ -n "$IP" ] && echo "$IP" >> "$WORK/ips.txt"
+  fi
+  [ "$i" -lt "$SAMPLES" ] && sleep "$INTERVAL"
+done
+
+# 首尾再各查一次 IP，兜底捕捉中途切换
+if [ "$CHECK_IP" = "1" ]; then
+  IP=$(curl -s --max-time 10 "$IP_API" 2>/dev/null)
+  [ -n "$IP" ] && echo "$IP" >> "$WORK/ips.txt"
+fi
+
+# ---- 2. 可选吞吐测速 ----
+SPEED=""
+if [ "$SPEED_TEST" = "1" ]; then
+  SPEED=$(curl -s -o /dev/null -w "%{speed_download}" --max-time 30 "$SPEED_URL" 2>/dev/null)
+  [ -z "$SPEED" ] && SPEED="0"
+fi
+
+# ---- 3. 聚合评分 -> JSON ----
+python3 "$SKILL_DIR/evaluate.py" \
+  --samples-file "$WORK/samples.tsv" \
+  --ips-file "$WORK/ips.txt" \
+  --target "$TARGET" \
+  --samples "$SAMPLES" \
+  --interval "$INTERVAL" \
+  --node-name "$NODE_NAME" \
+  --node-region "$NODE_REGION" \
+  --thresholds "$THRESHOLDS" \
+  --speed-bps "$SPEED" \
+  --out "$OUTPUT_DIR/proxy_report.json"
+
+if [ ! -s "$OUTPUT_DIR/proxy_report.json" ]; then
+  echo "✗ 报告生成失败，请检查 python3 与网络环境"
+  exit 1
+fi
+
+# ---- 4. 生成问题检查图片 ----
+if [ "$NO_IMAGE" = "0" ]; then
+  python3 "$SKILL_DIR/report_image.py" "$OUTPUT_DIR/proxy_report.json" "$OUTPUT_DIR/proxy_report.png" 2>/dev/null \
+    && echo "✓ 问题检查图片: $OUTPUT_DIR/proxy_report.png" \
+    || { python3 "$SKILL_DIR/report_image.py" "$OUTPUT_DIR/proxy_report.json" "$OUTPUT_DIR/proxy_report.svg" 2>/dev/null \
+         && echo "✓ 问题检查图片(SVG): $OUTPUT_DIR/proxy_report.svg（Pillow 缺失，已降级 SVG）"; }
+fi
+
+# ---- 5. 控制台摘要 ----
+python3 - "$OUTPUT_DIR/proxy_report.json" << 'PYEOF'
+import sys, json
+r = json.load(open(sys.argv[1]))
+g = r["grade"]
+m = r["metrics"]
+print("")
+print("===== 评估结论 =====")
+print(f"风险等级: {g['label']} ({g['level']}) | 评分: {g['score']}/100")
+print(f"延迟: 平均{m['latency']['avg_ms']}ms / 最大{m['latency']['max_ms']}ms | 抖动: {m['jitter_ms']}ms")
+print(f"可用率: {m['availability_pct']}% | 丢包: {m['loss_pct']}% | 断连突刺: {m['disconnect_bursts']}次 | IP变化: {m['ip_changes']}次")
+if r["anomalies"]:
+    print("异常项:")
+    for a in r["anomalies"]:
+        print(f"  - {a['metric']}: {a['detail']}")
+else:
+    print("异常项: 无")
+if r["suggestions"]:
+    print("建议:")
+    for i, s in enumerate(r["suggestions"], 1):
+        print(f"  {i}. {s}")
+PYEOF
+
+echo ""
+echo "== 完成 =="
